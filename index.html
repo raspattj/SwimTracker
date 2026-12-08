@@ -105,9 +105,13 @@
     }
     .sidebar-card h2 { margin: 0 0 12px 0; font-size: 1.15rem; }
     label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; margin-top: 10px; }
-    select, input {
+    select, input, textarea {
       width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--card-border);
       background: #0f172a; color: var(--text); font-size: 1rem;
+    }
+    textarea {
+      min-height: 150px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.85rem; resize: vertical;
     }
     .history-list { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
     .history-item {
@@ -121,7 +125,7 @@
       border-radius: 18px; padding: 24px; width: min(520px, 94vw);
     }
     dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
     .cut-editor-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
   </style>
 </head>
@@ -172,9 +176,10 @@
     </div>
 
     <div class="sidebar-card">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:6px;">
         <h2 style="margin:0;">⏱️ Recent Swims</h2>
-        <div style="display:flex; gap:6px;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn btn-secondary" style="padding:6px 10px; font-size:0.8rem;" onclick="openPasteBackupModal()">Paste / Code</button>
           <button class="btn btn-secondary" style="padding:6px 10px; font-size:0.8rem;" onclick="exportData()">Export</button>
           <button class="btn btn-secondary" style="padding:6px 10px; font-size:0.8rem;" onclick="importData()">Import</button>
         </div>
@@ -220,6 +225,19 @@
   </div>
 </dialog>
 
+<dialog id="pasteBackupModal">
+  <h2 style="margin-top:0;">Copy or Paste Backup Code</h2>
+  <p style="color:var(--muted); font-size:0.85rem; margin-top:0;">
+    Tap <strong>Copy Current Backup</strong> to copy your swims to your clipboard, or paste a backup code below and tap <strong>Load Pasted Backup</strong>.
+  </p>
+  <textarea id="backupTextarea" placeholder='{"swims":[...],"customGoals":{...}}'></textarea>
+  <div class="modal-actions">
+    <button class="btn btn-secondary" onclick="copyBackupText()">Copy Current Backup</button>
+    <button class="btn btn-secondary" onclick="document.getElementById('pasteBackupModal').close()">Close</button>
+    <button class="btn btn-primary" onclick="applyPastedBackup()">Load Pasted Backup</button>
+  </div>
+</dialog>
+
 <script>
   (function generateAppIcon() {
     const canvas = document.createElement("canvas");
@@ -251,7 +269,7 @@
   const TIERS = ["B", "BB", "A", "AA", "AAA", "AAAA"];
   const AGE_GROUPS = ["10U", "11-12", "13-14", "15-16", "17-18"];
 
-  // Verified 10 & under Girls SCY motivational time standards from chart (in seconds)[span_3](start_span)[span_3](end_span)
+  // Exact 10 & under Girls SCY motivational time standards from chart (in seconds)[span_1](start_span)[span_1](end_span)
   const DEFAULT_CUTS_SCY = {
     "10U": {
       "50 Free":    { B: 39.79,  BB: 35.99,  A: 32.09,  AA: 30.89,  AAA: 29.59,  AAAA: 28.29 },
@@ -572,8 +590,68 @@
     `;
   }
 
+  function getBackupPayload() {
+    return JSON.stringify({ swims, customGoals, savedCuts, activeAge }, null, 2);
+  }
+
+  function openPasteBackupModal() {
+    document.getElementById("backupTextarea").value = getBackupPayload();
+    document.getElementById("pasteBackupModal").showModal();
+  }
+
+  function copyBackupText() {
+    const ta = document.getElementById("backupTextarea");
+    ta.value = getBackupPayload();
+    ta.select();
+    ta.setSelectionRange(0, ta.value.length);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ta.value).then(() => {
+        alert("Backup code copied to clipboard!");
+      }).catch(() => {
+        document.execCommand("copy");
+        alert("Backup code selected/copied!");
+      });
+    } else {
+      document.execCommand("copy");
+      alert("Backup code selected/copied!");
+    }
+  }
+
+  function applyBackupObject(data) {
+    if (!data || typeof data !== "object") {
+      throw new Error("Invalid backup object");
+    }
+    if (Array.isArray(data.swims)) swims = data.swims;
+    if (data.customGoals && typeof data.customGoals === "object") customGoals = data.customGoals;
+    if (data.savedCuts && typeof data.savedCuts === "object") savedCuts = data.savedCuts;
+    if (data.activeAge && AGE_GROUPS.includes(data.activeAge)) activeAge = data.activeAge;
+
+    localStorage.setItem("swim_tracker_swims", JSON.stringify(swims));
+    localStorage.setItem("swim_tracker_goals", JSON.stringify(customGoals));
+    localStorage.setItem("swim_tracker_cuts", JSON.stringify(savedCuts));
+    localStorage.setItem("swim_tracker_age", activeAge);
+    updateSelectorPills();
+    render();
+  }
+
+  function applyPastedBackup() {
+    const raw = document.getElementById("backupTextarea").value.trim();
+    if (!raw) {
+      alert("Paste a backup code first.");
+      return;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      applyBackupObject(parsed);
+      document.getElementById("pasteBackupModal").close();
+      alert("Backup loaded!");
+    } catch {
+      alert("Could not read that backup code. Make sure you copied the full text.");
+    }
+  }
+
   function exportData() {
-    const blob = new Blob([JSON.stringify({ swims, customGoals, savedCuts, activeAge }, null, 2)], { type: "application/json" });
+    const blob = new Blob([getBackupPayload()], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "swim-tracker-backup.json";
@@ -583,25 +661,21 @@
   function importData() {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".json";
+    input.accept = ".json,application/json,text/plain,*/*";
     input.onchange = e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
       const reader = new FileReader();
       reader.onload = ev => {
         try {
           const data = JSON.parse(ev.target.result);
-          if (data.swims) swims = data.swims;
-          if (data.customGoals) customGoals = data.customGoals;
-          if (data.savedCuts) savedCuts = data.savedCuts;
-          if (data.activeAge && AGE_GROUPS.includes(data.activeAge)) activeAge = data.activeAge;
-          localStorage.setItem("swim_tracker_swims", JSON.stringify(swims));
-          localStorage.setItem("swim_tracker_goals", JSON.stringify(customGoals));
-          localStorage.setItem("swim_tracker_cuts", JSON.stringify(savedCuts));
-          localStorage.setItem("swim_tracker_age", activeAge);
-          updateSelectorPills();
-          render();
-        } catch { alert("Invalid backup file."); }
+          applyBackupObject(data);
+          alert("Backup file imported!");
+        } catch {
+          alert("Invalid backup file. Try opening it and using Paste / Code instead.");
+        }
       };
-      reader.readAsText(e.target.files[0]);
+      reader.readAsText(file);
     };
     input.click();
   }
