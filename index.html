@@ -314,13 +314,46 @@
     document.getElementById("favIcon").href = dataUrl;
   })();
 
-  const EVENTS = [
+  const BASE_EVENTS = [
     "50 Free", "100 Free", "200 Free", "500 Free",
     "50 Back", "100 Back", "50 Breast", "100 Breast",
     "50 Fly", "100 Fly", "100 IM", "200 IM"
   ];
+  const OLDER_EVENTS = [
+    "1000 Free", "1650 Free",
+    "200 Back", "200 Breast", "200 Fly", "400 IM"
+  ];
   const TIERS = ["B", "BB", "A", "AA", "AAA", "AAAA"];
   const AGE_GROUPS = ["10U", "11-12", "13-14", "15-16", "17-18"];
+
+  function getActiveEvents() {
+    if (activeAge === "10U") return BASE_EVENTS;
+    return [
+      "50 Free", "100 Free", "200 Free", "500 Free", "1000 Free", "1650 Free",
+      "50 Back", "100 Back", "200 Back",
+      "50 Breast", "100 Breast", "200 Breast",
+      "50 Fly", "100 Fly", "200 Fly",
+      "100 IM", "200 IM", "400 IM"
+    ];
+  }
+
+  function populateEventDropdowns() {
+    const events = getActiveEvents();
+    ["logEvent", "convEvent", "editCutEvent"].forEach(id => {
+      const sel = document.getElementById(id);
+      const prev = sel.value;
+      sel.innerHTML = "";
+      events.forEach(ev => {
+        const opt = document.createElement("option");
+        opt.value = ev;
+        opt.textContent = ev;
+        sel.appendChild(opt);
+      });
+      if (events.includes(prev)) {
+        sel.value = prev;
+      }
+    });
+  }
 
   // Verified 10 & under Girls SCY motivational time standards (in seconds)
   const DEFAULT_CUTS_SCY = {
@@ -515,8 +548,8 @@
     const minVal = Math.min(...allVals);
     const maxVal = Math.max(...allVals);
     const pad = Math.max(0.5, (maxVal - minVal) * 0.18);
-    const yFast = minVal - pad; // top of chart
-    const ySlow = maxVal + pad; // bottom of chart
+    const yFast = minVal - pad;
+    const ySlow = maxVal + pad;
 
     const W = 500, H = 190, leftPad = 52, rightPad = 24, topPad = 22, botPad = 28;
     const plotW = W - leftPad - rightPad;
@@ -565,7 +598,6 @@
       </svg>
     `;
 
-    // Chronological table (newest first) with delta from previous swim
     const withDeltas = entries.map((e, i) => {
       const prev = i > 0 ? entries[i - 1].seconds : null;
       const diff = prev !== null ? e.seconds - prev : null;
@@ -600,6 +632,7 @@
   }
 
   function openCutsModal() {
+    populateEventDropdowns();
     document.getElementById("cutsModalTitle").textContent = `${activeAge} ${activeCourse}`;
     loadCutInputs();
     document.getElementById("cutsModal").showModal();
@@ -637,7 +670,7 @@
     render();
   }
 
-  function renderSummary(eventData) {
+  function renderSummary(eventData, totalEvents) {
     const summaryEl = document.getElementById("cutSummary");
     if (activeCourse !== "SCY") {
       summaryEl.innerHTML = `
@@ -659,7 +692,7 @@
       <div class="summary-top">
         <h2>🏅 Cumulative Time Standard Counts (${activeAge} SCY)</h2>
         <button class="btn btn-secondary" style="padding:6px 12px; font-size:0.8rem;" onclick="cutFilter='ALL'; render();">
-          ${cutFilter === "ALL" ? `Showing All ${EVENTS.length} Events` : `Filter: ${cutFilter}+ (Show All)`}
+          ${cutFilter === "ALL" ? `Showing All ${totalEvents} Events` : `Filter: ${cutFilter}+ (Show All)`}
         </button>
       </div>
       <div class="cut-counts">
@@ -667,7 +700,7 @@
           <button class="cut-stat ${cutFilter === t ? "selected" : ""}" onclick="toggleCutFilter('${t}')">
             <div class="cut-label">${t} CUT</div>
             <div class="cut-num">${counts[t]}</div>
-            <div class="cut-sub">${t} or faster / ${EVENTS.length}</div>
+            <div class="cut-sub">${t} or faster / ${totalEvents}</div>
           </button>
         `).join("")}
       </div>
@@ -675,17 +708,19 @@
   }
 
   function render() {
+    populateEventDropdowns();
+    const activeEvents = getActiveEvents();
     const grid = document.getElementById("eventsGrid");
     grid.innerHTML = "";
 
-    const eventData = EVENTS.map(ev => {
+    const eventData = activeEvents.map(ev => {
       const matching = swims.filter(s => s.event === ev && s.course === activeCourse);
       const pb = matching.length ? Math.min(...matching.map(s => s.seconds)) : null;
       const info = pb ? evaluateCut(ev, activeCourse, pb) : null;
       return { ev, pb, info, count: matching.length };
     });
 
-    renderSummary(eventData);
+    renderSummary(eventData, activeEvents.length);
 
     const visibleEvents = eventData.filter(item => {
       if (cutFilter === "ALL" || activeCourse !== "SCY") return true;
@@ -755,6 +790,7 @@
   }
 
   function openLogModal(preselectEvent) {
+    populateEventDropdowns();
     if (preselectEvent) document.getElementById("logEvent").value = preselectEvent;
     document.getElementById("logCourse").value = activeCourse;
     document.getElementById("logDate").value = new Date().toISOString().split("T")[0];
@@ -924,15 +960,6 @@
       cutFilter = "ALL";
       updateSelectorPills();
       render();
-    });
-  });
-
-  ["logEvent", "convEvent", "editCutEvent"].forEach(id => {
-    const sel = document.getElementById(id);
-    EVENTS.forEach(ev => {
-      const opt = document.createElement("option");
-      opt.value = ev; opt.textContent = ev;
-      sel.appendChild(opt);
     });
   });
 
