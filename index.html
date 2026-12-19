@@ -153,6 +153,7 @@
     dialog {
       background: var(--card); color: var(--text); border: 1px solid var(--card-border);
       border-radius: 18px; padding: 24px; width: min(580px, 95vw);
+      overflow-x: hidden;
     }
     dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
@@ -160,14 +161,26 @@
 
     /* Batch Meet Modal */
     .meet-meta-grid {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px;
+    }
+    .meet-meta-grid > div,
+    .meet-row > * {
+      min-width: 0;
+    }
+    .meet-meta-grid input,
+    .meet-meta-grid select {
+      min-width: 0;
+      max-width: 100%;
+    }
+    @media (max-width: 480px) {
+      .meet-meta-grid { grid-template-columns: 1fr; }
     }
     .meet-rows {
       display: flex; flex-direction: column; gap: 8px; margin-top: 12px;
       max-height: 280px; overflow-y: auto;
     }
     .meet-row {
-      display: grid; grid-template-columns: 1.4fr 1fr auto; gap: 8px; align-items: center;
+      display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 8px; align-items: center;
     }
     .meet-row input.invalid {
       border-color: #ef4444;
