@@ -158,6 +158,22 @@
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
     .cut-editor-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
 
+    /* Batch Meet Modal */
+    .meet-meta-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    }
+    .meet-rows {
+      display: flex; flex-direction: column; gap: 8px; margin-top: 12px;
+      max-height: 280px; overflow-y: auto;
+    }
+    .meet-row {
+      display: grid; grid-template-columns: 1.4fr 1fr auto; gap: 8px; align-items: center;
+    }
+    .meet-row input.invalid {
+      border-color: #ef4444;
+      box-shadow: 0 0 0 1px #ef4444;
+    }
+
     .prog-stats {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0;
     }
@@ -185,6 +201,8 @@
 </head>
 <body>
 
+<datalist id="existingMeetsList"></datalist>
+
 <header>
   <h1>🏊‍♀️ Swim Time & Cut Tracker</h1>
   <div class="controls-row">
@@ -205,6 +223,7 @@
       <button class="pill" data-course="LCM">LCM</button>
     </div>
     <button class="btn btn-secondary" onclick="openCutsModal()">Edit Cuts</button>
+    <button class="btn btn-secondary" onclick="openMeetModal()">+ Log Meet</button>
     <button class="btn btn-primary" onclick="openLogModal()">+ Log Swim</button>
   </div>
 
@@ -279,6 +298,38 @@
   </div>
 </dialog>
 
+<dialog id="meetModal">
+  <h2 style="margin-top:0;">Log Meet (Up to 4+ Events)</h2>
+  <p style="color:var(--muted); font-size:0.85rem; margin-top:0;">
+    Pick an existing meet to keep naming consistent, or type a new one. Blank rows are skipped.
+  </p>
+  <label>Meet Name</label>
+  <input type="text" id="meetNameInput" list="existingMeetsList" placeholder="Winter Age Group Meet" autocomplete="off" />
+  <div class="meet-meta-grid">
+    <div>
+      <label>Date</label>
+      <input type="date" id="meetDateInput" />
+    </div>
+    <div>
+      <label>Course</label>
+      <select id="meetCourseInput">
+        <option value="SCY">SCY</option>
+        <option value="SCM">SCM</option>
+        <option value="LCM">LCM</option>
+      </select>
+    </div>
+  </div>
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px;">
+    <label style="margin:0; font-weight:700; color:var(--text);">Events &amp; Times</label>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="addMeetRow()">+ Add Another Event</button>
+  </div>
+  <div class="meet-rows" id="meetRowsContainer"></div>
+  <div class="modal-actions">
+    <button class="btn btn-secondary" onclick="document.getElementById('meetModal').close()">Cancel</button>
+    <button class="btn btn-primary" onclick="saveMeetBatch()">Save Meet</button>
+  </div>
+</dialog>
+
 <dialog id="logModal">
   <h2 style="margin-top:0;">Log New Swim</h2>
   <label>Event</label>
@@ -292,7 +343,7 @@
   <label>Time (MM:SS.hh or SS.hh)</label>
   <input type="text" id="logTime" placeholder="34.82" />
   <label>Meet / Practice Name</label>
-  <input type="text" id="logMeet" placeholder="Winter Age Group Meet" />
+  <input type="text" id="logMeet" list="existingMeetsList" placeholder="Winter Age Group Meet" autocomplete="off" />
   <label>Date</label>
   <input type="date" id="logDate" />
   <div class="modal-actions">
@@ -371,7 +422,6 @@
   ];
   const TIERS = ["B", "BB", "A", "AA", "AAA", "AAAA"];
   const AGE_GROUPS = ["10U", "11-12", "13-14", "15-16", "17-18"];
-  const GENDERS = ["Girls", "Boys"];
 
   // Verified 10 & under Girls SCY motivational time standards (in seconds)
   const DEFAULT_CUTS_SCY = {
@@ -415,7 +465,6 @@
       } catch {}
     }
 
-    // Migrate legacy single-swimmer localStorage keys
     const legacySwims = JSON.parse(localStorage.getItem("swim_tracker_swims") || localStorage.getItem("swim_tracker_10u_swims") || "[]");
     const legacyGoals = JSON.parse(localStorage.getItem("swim_tracker_goals") || localStorage.getItem("swim_tracker_10u_goals") || "{}");
     const legacyCuts = JSON.parse(localStorage.getItem("swim_tracker_cuts") || "{}");
@@ -449,6 +498,34 @@
 
   function saveState() {
     localStorage.setItem("swim_tracker_multi_v1", JSON.stringify(state));
+  }
+
+  function getUniqueMeetNames() {
+    const p = currentProfile();
+    const seen = new Set();
+    const meets = [];
+    p.swims.forEach(s => {
+      const m = (s.meet || "").trim().replace(/\s+/g, " ");
+      if (m && !seen.has(m.toLowerCase())) {
+        seen.add(m.toLowerCase());
+        meets.push(m);
+      }
+    });
+    return meets.sort((a, b) => a.localeCompare(b));
+  }
+
+  function refreshMeetDatalist() {
+    const list = document.getElementById("existingMeetsList");
+    const meets = getUniqueMeetNames();
+    list.innerHTML = meets.map(m => `<option value="${escapeHtml(m)}"></option>`).join("");
+  }
+
+  function normalizeMeetName(raw) {
+    const cleaned = String(raw || "").trim().replace(/\s+/g, " ");
+    if (!cleaned) return "";
+    const existing = getUniqueMeetNames();
+    const match = existing.find(m => m.toLowerCase() === cleaned.toLowerCase());
+    return match || cleaned;
   }
 
   function getActiveEvents() {
@@ -648,6 +725,77 @@
     cutFilter = "ALL";
     saveState();
     updateSelectorPills();
+    render();
+  }
+
+  /* Batch Meet Logging (4 rows by default) */
+  function openMeetModal() {
+    refreshMeetDatalist();
+    document.getElementById("meetNameInput").value = "";
+    document.getElementById("meetDateInput").value = new Date().toISOString().split("T")[0];
+    document.getElementById("meetCourseInput").value = activeCourse;
+    const container = document.getElementById("meetRowsContainer");
+    container.innerHTML = "";
+    for (let i = 0; i < 4; i++) {
+      addMeetRow();
+    }
+    document.getElementById("meetModal").showModal();
+  }
+
+  function addMeetRow() {
+    const events = getActiveEvents();
+    const container = document.getElementById("meetRowsContainer");
+    const row = document.createElement("div");
+    row.className = "meet-row";
+    row.innerHTML = `
+      <select class="meet-event-select">
+        ${events.map(ev => `<option value="${escapeHtml(ev)}">${escapeHtml(ev)}</option>`).join("")}
+      </select>
+      <input type="text" class="meet-time-input" placeholder="34.82 or 1:12.45" oninput="this.classList.remove('invalid')" />
+      <button type="button" class="del-btn" title="Remove row" onclick="this.parentElement.remove()">✕</button>
+    `;
+    container.appendChild(row);
+  }
+
+  function saveMeetBatch() {
+    const p = currentProfile();
+    const meet = normalizeMeetName(document.getElementById("meetNameInput").value);
+    const date = document.getElementById("meetDateInput").value;
+    const course = document.getElementById("meetCourseInput").value;
+
+    const rows = Array.from(document.querySelectorAll("#meetRowsContainer .meet-row"));
+    const pending = [];
+    let hasInvalid = false;
+
+    rows.forEach(row => {
+      const ev = row.querySelector(".meet-event-select").value;
+      const input = row.querySelector(".meet-time-input");
+      const rawTime = input.value.trim();
+      input.classList.remove("invalid");
+      if (!rawTime) return;
+      const seconds = parseTime(rawTime);
+      if (isNaN(seconds) || seconds <= 0) {
+        input.classList.add("invalid");
+        hasInvalid = true;
+      } else {
+        pending.push({ event: ev, course, seconds, meet, date });
+      }
+    });
+
+    if (hasInvalid) {
+      alert("One or more times are invalid. Please fix the highlighted box (e.g., 34.82 or 1:12.45).");
+      return;
+    }
+    if (!pending.length) {
+      alert("Enter at least one time before saving.");
+      return;
+    }
+
+    pending.forEach(entry => p.swims.push(entry));
+    saveState();
+    activeCourse = course;
+    updateSelectorPills();
+    document.getElementById("meetModal").close();
     render();
   }
 
@@ -888,6 +1036,7 @@
   function render() {
     const p = currentProfile();
     populateEventDropdowns();
+    refreshMeetDatalist();
     renderNoticeBanner();
 
     const activeEvents = getActiveEvents();
@@ -972,6 +1121,7 @@
 
   function openLogModal(preselectEvent) {
     populateEventDropdowns();
+    refreshMeetDatalist();
     if (preselectEvent) document.getElementById("logEvent").value = preselectEvent;
     document.getElementById("logCourse").value = activeCourse;
     document.getElementById("logDate").value = new Date().toISOString().split("T")[0];
@@ -984,7 +1134,7 @@
     const event = document.getElementById("logEvent").value;
     const course = document.getElementById("logCourse").value;
     const seconds = parseTime(document.getElementById("logTime").value);
-    const meet = document.getElementById("logMeet").value.trim();
+    const meet = normalizeMeetName(document.getElementById("logMeet").value);
     const date = document.getElementById("logDate").value;
 
     if (isNaN(seconds) || seconds <= 0) {
@@ -1061,7 +1211,6 @@
         profiles: data.profiles
       };
     } else if (Array.isArray(data.swims)) {
-      // Legacy v1 single-swimmer backup import
       const p = currentProfile();
       p.swims = data.swims;
       if (data.customGoals && typeof data.customGoals === "object") p.customGoals = data.customGoals;
