@@ -36,6 +36,13 @@
     }
     h1 { margin: 0; font-size: 1.5rem; display: flex; align-items: center; gap: 10px; }
     .controls-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .swimmer-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      width: 100%; background: var(--card); border: 1px solid var(--card-border);
+      border-radius: 14px; padding: 10px 14px;
+    }
+    .swimmer-bar label { margin: 0; font-size: 0.85rem; font-weight: 700; color: var(--text); }
+    .swimmer-select { width: auto; min-width: 170px; padding: 8px 12px; font-size: 0.92rem; }
     .pill-group { display: flex; background: var(--card); padding: 4px; border-radius: 12px; border: 1px solid var(--card-border); flex-wrap: wrap; }
     .pill {
       padding: 9px 14px; border: none; background: transparent; color: var(--muted);
@@ -46,8 +53,16 @@
       padding: 11px 18px; border-radius: 12px; border: none; font-weight: 700;
       font-size: 0.95rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
     }
+    .btn-sm { padding: 7px 12px; font-size: 0.84rem; border-radius: 10px; }
     .btn-primary { background: var(--accent); color: #0f172a; }
     .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--card-border); }
+    .btn-danger { background: #450a0a; color: #fecaca; border: 1px solid #991b1b; }
+
+    .notice-banner {
+      background: #172554; border: 1px solid #1d4ed8; color: #dbeafe;
+      border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 0.88rem;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
 
     .summary-card {
       background: var(--card); border: 1px solid var(--card-border); border-radius: 16px;
@@ -143,7 +158,6 @@
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
     .cut-editor-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
 
-    /* Progress Chart Modal Styles */
     .prog-stats {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0;
     }
@@ -174,6 +188,10 @@
 <header>
   <h1>🏊‍♀️ Swim Time & Cut Tracker</h1>
   <div class="controls-row">
+    <div class="pill-group" id="genderSelector">
+      <button class="pill active" data-gender="Girls">Girls</button>
+      <button class="pill" data-gender="Boys">Boys</button>
+    </div>
     <div class="pill-group" id="ageSelector">
       <button class="pill active" data-age="10U">10U</button>
       <button class="pill" data-age="11-12">11–12</button>
@@ -189,10 +207,19 @@
     <button class="btn btn-secondary" onclick="openCutsModal()">Edit Cuts</button>
     <button class="btn btn-primary" onclick="openLogModal()">+ Log Swim</button>
   </div>
+
+  <div class="swimmer-bar">
+    <label for="swimmerSelect">Swimmer:</label>
+    <select id="swimmerSelect" class="swimmer-select" onchange="switchSwimmer(this.value)"></select>
+    <button class="btn btn-secondary btn-sm" onclick="openSwimmerModal('add')">+ Add Swimmer</button>
+    <button class="btn btn-secondary btn-sm" onclick="openSwimmerModal('rename')">Rename</button>
+    <button class="btn btn-danger btn-sm" onclick="deleteCurrentSwimmer()">Remove</button>
+  </div>
 </header>
 
 <div class="layout">
   <div>
+    <div class="notice-banner" id="cutNoticeBanner" style="display:none;"></div>
     <div class="summary-card" id="cutSummary"></div>
     <div class="grid-events" id="eventsGrid"></div>
   </div>
@@ -228,6 +255,29 @@
     </div>
   </div>
 </div>
+
+<dialog id="swimmerModal">
+  <h2 style="margin-top:0;" id="swimmerModalTitle">Add Swimmer</h2>
+  <label>Swimmer Name</label>
+  <input type="text" id="swimmerNameInput" placeholder="e.g. Emma or Liam" />
+  <label>Gender Division</label>
+  <select id="swimmerGenderInput">
+    <option value="Girls">Girls</option>
+    <option value="Boys">Boys</option>
+  </select>
+  <label>Age Group</label>
+  <select id="swimmerAgeInput">
+    <option value="10U">10U</option>
+    <option value="11-12">11–12</option>
+    <option value="13-14">13–14</option>
+    <option value="15-16">15–16</option>
+    <option value="17-18">17–18</option>
+  </select>
+  <div class="modal-actions">
+    <button class="btn btn-secondary" onclick="document.getElementById('swimmerModal').close()">Cancel</button>
+    <button class="btn btn-primary" onclick="saveSwimmerModal()">Save</button>
+  </div>
+</dialog>
 
 <dialog id="logModal">
   <h2 style="margin-top:0;">Log New Swim</h2>
@@ -281,9 +331,9 @@
 <dialog id="pasteBackupModal">
   <h2 style="margin-top:0;">Copy or Paste Backup Code</h2>
   <p style="color:var(--muted); font-size:0.85rem; margin-top:0;">
-    Tap <strong>Copy Current Backup</strong> to copy your swims to your clipboard, or paste a backup code below and tap <strong>Load Pasted Backup</strong>.
+    Tap <strong>Copy Current Backup</strong> to copy all swimmers &amp; times, or paste a backup code below and tap <strong>Load Pasted Backup</strong>.
   </p>
-  <textarea id="backupTextarea" placeholder='{"swims":[...],"customGoals":{...}}'></textarea>
+  <textarea id="backupTextarea" placeholder='{"version":2,"swimmers":{...}}'></textarea>
   <div class="modal-actions">
     <button class="btn btn-secondary" onclick="copyBackupText()">Copy Current Backup</button>
     <button class="btn btn-secondary" onclick="document.getElementById('pasteBackupModal').close()">Close</button>
@@ -319,15 +369,91 @@
     "50 Back", "100 Back", "50 Breast", "100 Breast",
     "50 Fly", "100 Fly", "100 IM", "200 IM"
   ];
-  const OLDER_EVENTS = [
-    "1000 Free", "1650 Free",
-    "200 Back", "200 Breast", "200 Fly", "400 IM"
-  ];
   const TIERS = ["B", "BB", "A", "AA", "AAA", "AAAA"];
   const AGE_GROUPS = ["10U", "11-12", "13-14", "15-16", "17-18"];
+  const GENDERS = ["Girls", "Boys"];
+
+  // Verified 10 & under Girls SCY motivational time standards (in seconds)
+  const DEFAULT_CUTS_SCY = {
+    "Girls": {
+      "10U": {
+        "50 Free":    { B: 39.79,  BB: 35.99,  A: 32.09,  AA: 30.89,  AAA: 29.59,  AAAA: 28.29 },
+        "100 Free":   { B: 90.79,  BB: 81.09,  A: 71.49,  AA: 68.29,  AAA: 64.99,  AAAA: 61.79 },
+        "200 Free":   { B: 202.79, BB: 180.59, A: 158.39, AA: 150.99, AAA: 143.59, AAAA: 136.19 },
+        "500 Free":   { B: 516.69, BB: 465.09, A: 413.39, AA: 396.19, AAA: 378.99, AAAA: 361.69 },
+        "50 Back":    { B: 48.59,  BB: 43.29,  A: 37.99,  AA: 36.19,  AAA: 34.39,  AAAA: 32.59 },
+        "100 Back":   { B: 105.79, BB: 93.99,  A: 82.29,  AA: 78.39,  AAA: 74.49,  AAAA: 70.59 },
+        "50 Breast":  { B: 54.59,  BB: 48.69,  A: 42.79,  AA: 40.89,  AAA: 38.89,  AAAA: 36.89 },
+        "100 Breast": { B: 120.29, BB: 106.89, A: 93.59,  AA: 89.09,  AAA: 84.69,  AAAA: 80.19 },
+        "50 Fly":     { B: 48.39,  BB: 42.69,  A: 36.99,  AA: 35.09,  AAA: 33.19,  AAAA: 31.29 },
+        "100 Fly":    { B: 116.69, BB: 101.39, A: 86.09,  AA: 80.99,  AAA: 75.99,  AAAA: 70.89 },
+        "100 IM":     { B: 104.29, BB: 93.19,  A: 82.09,  AA: 78.39,  AAA: 74.69,  AAAA: 70.99 },
+        "200 IM":     { B: 222.09, BB: 198.79, A: 175.49, AA: 167.69, AAA: 159.99, AAAA: 152.19 }
+      }
+    }
+  };
+
+  function makeProfile(name, gender = "Girls", age = "10U") {
+    return {
+      name,
+      gender,
+      activeAge: age,
+      swims: [],
+      customGoals: {},
+      savedCuts: {}
+    };
+  }
+
+  function loadState() {
+    const rawMulti = localStorage.getItem("swim_tracker_multi_v1");
+    if (rawMulti) {
+      try {
+        const parsed = JSON.parse(rawMulti);
+        if (parsed && parsed.profiles && Object.keys(parsed.profiles).length) {
+          return parsed;
+        }
+      } catch {}
+    }
+
+    // Migrate legacy single-swimmer localStorage keys
+    const legacySwims = JSON.parse(localStorage.getItem("swim_tracker_swims") || localStorage.getItem("swim_tracker_10u_swims") || "[]");
+    const legacyGoals = JSON.parse(localStorage.getItem("swim_tracker_goals") || localStorage.getItem("swim_tracker_10u_goals") || "{}");
+    const legacyCuts = JSON.parse(localStorage.getItem("swim_tracker_cuts") || "{}");
+    const legacyAge = localStorage.getItem("swim_tracker_age") || "10U";
+
+    const id = "swimmer_1";
+    const profile = makeProfile("Swimmer 1", "Girls", AGE_GROUPS.includes(legacyAge) ? legacyAge : "10U");
+    profile.swims = Array.isArray(legacySwims) ? legacySwims : [];
+    profile.customGoals = legacyGoals && typeof legacyGoals === "object" ? legacyGoals : {};
+    profile.savedCuts = legacyCuts && typeof legacyCuts === "object" ? legacyCuts : {};
+
+    return {
+      activeId: id,
+      profiles: { [id]: profile }
+    };
+  }
+
+  let state = loadState();
+  let activeCourse = "SCY";
+  let cutFilter = "ALL";
+  let progressEvent = null;
+  let swimmerModalMode = "add";
+
+  function currentProfile() {
+    const ids = Object.keys(state.profiles);
+    if (!state.profiles[state.activeId]) {
+      state.activeId = ids[0];
+    }
+    return state.profiles[state.activeId];
+  }
+
+  function saveState() {
+    localStorage.setItem("swim_tracker_multi_v1", JSON.stringify(state));
+  }
 
   function getActiveEvents() {
-    if (activeAge === "10U") return BASE_EVENTS;
+    const p = currentProfile();
+    if (p.activeAge === "10U") return BASE_EVENTS;
     return [
       "50 Free", "100 Free", "200 Free", "500 Free", "1000 Free", "1650 Free",
       "50 Back", "100 Back", "200 Back",
@@ -349,44 +475,23 @@
         opt.textContent = ev;
         sel.appendChild(opt);
       });
-      if (events.includes(prev)) {
-        sel.value = prev;
-      }
+      if (events.includes(prev)) sel.value = prev;
     });
   }
 
-  // Verified 10 & under Girls SCY motivational time standards (in seconds)
-  const DEFAULT_CUTS_SCY = {
-    "10U": {
-      "50 Free":    { B: 39.79,  BB: 35.99,  A: 32.09,  AA: 30.89,  AAA: 29.59,  AAAA: 28.29 },
-      "100 Free":   { B: 90.79,  BB: 81.09,  A: 71.49,  AA: 68.29,  AAA: 64.99,  AAAA: 61.79 },
-      "200 Free":   { B: 202.79, BB: 180.59, A: 158.39, AA: 150.99, AAA: 143.59, AAAA: 136.19 },
-      "500 Free":   { B: 516.69, BB: 465.09, A: 413.39, AA: 396.19, AAA: 378.99, AAAA: 361.69 },
-      "50 Back":    { B: 48.59,  BB: 43.29,  A: 37.99,  AA: 36.19,  AAA: 34.39,  AAAA: 32.59 },
-      "100 Back":   { B: 105.79, BB: 93.99,  A: 82.29,  AA: 78.39,  AAA: 74.49,  AAAA: 70.59 },
-      "50 Breast":  { B: 54.59,  BB: 48.69,  A: 42.79,  AA: 40.89,  AAA: 38.89,  AAAA: 36.89 },
-      "100 Breast": { B: 120.29, BB: 106.89, A: 93.59,  AA: 89.09,  AAA: 84.69,  AAAA: 80.19 },
-      "50 Fly":     { B: 48.39,  BB: 42.69,  A: 36.99,  AA: 35.09,  AAA: 33.19,  AAAA: 31.29 },
-      "100 Fly":    { B: 116.69, BB: 101.39, A: 86.09,  AA: 80.99,  AAA: 75.99,  AAAA: 70.89 },
-      "100 IM":     { B: 104.29, BB: 93.19,  A: 82.09,  AA: 78.39,  AAA: 74.69,  AAAA: 70.99 },
-      "200 IM":     { B: 222.09, BB: 198.79, A: 175.49, AA: 167.69, AAA: 159.99, AAAA: 152.19 }
-    }
-  };
-
-  let activeAge = localStorage.getItem("swim_tracker_age") || "10U";
-  let activeCourse = "SCY";
-  let cutFilter = "ALL";
-  let progressEvent = null;
-  let swims = JSON.parse(localStorage.getItem("swim_tracker_swims") || localStorage.getItem("swim_tracker_10u_swims") || "[]");
-  let customGoals = JSON.parse(localStorage.getItem("swim_tracker_goals") || localStorage.getItem("swim_tracker_10u_goals") || "{}");
-  let savedCuts = JSON.parse(localStorage.getItem("swim_tracker_cuts") || "{}");
-
   function getActiveCutMap(event) {
-    if (savedCuts[activeAge] && savedCuts[activeAge][event]) {
-      return savedCuts[activeAge][event];
+    const p = currentProfile();
+    const age = p.activeAge;
+    const gender = p.gender || "Girls";
+    const cutKey = `${gender}_${age}`;
+    if (p.savedCuts && p.savedCuts[cutKey] && p.savedCuts[cutKey][event]) {
+      return p.savedCuts[cutKey][event];
     }
-    if (activeCourse === "SCY" && DEFAULT_CUTS_SCY[activeAge] && DEFAULT_CUTS_SCY[activeAge][event]) {
-      return DEFAULT_CUTS_SCY[activeAge][event];
+    if (p.savedCuts && p.savedCuts[age] && p.savedCuts[age][event]) {
+      return p.savedCuts[age][event];
+    }
+    if (activeCourse === "SCY" && DEFAULT_CUTS_SCY[gender] && DEFAULT_CUTS_SCY[gender][age] && DEFAULT_CUTS_SCY[gender][age][event]) {
+      return DEFAULT_CUTS_SCY[gender][age][event];
     }
     return null;
   }
@@ -423,15 +528,18 @@
   }
 
   function evaluateCut(event, course, pbSec) {
-    const customKey = `${activeAge}_${course}_${event}`;
-    if (customGoals[customKey]) {
-      const target = customGoals[customKey];
-      const diff = pbSec - target;
-      const pct = Math.min(100, Math.max(5, (target / pbSec) * 100));
+    const p = currentProfile();
+    const customKey = `${p.gender}_${p.activeAge}_${course}_${event}`;
+    const legacyKey = `${p.activeAge}_${course}_${event}`;
+    const goal = (p.customGoals && (p.customGoals[customKey] ?? p.customGoals[legacyKey])) || null;
+
+    if (goal) {
+      const diff = pbSec - goal;
+      const pct = Math.min(100, Math.max(5, (goal / pbSec) * 100));
       return {
         tier: diff <= 0 ? "GOAL HIT!" : "Custom Goal",
         nextLabel: "Goal",
-        nextTime: target,
+        nextTime: goal,
         diff,
         pct,
         achievedTiers: getAchievedTiers(event, course, pbSec)
@@ -468,22 +576,84 @@
   }
 
   function setCustomGoal(event) {
-    const key = `${activeAge}_${activeCourse}_${event}`;
-    const current = customGoals[key] ? formatTime(customGoals[key]) : "";
-    const input = prompt(`Set custom target time for ${event} (${activeAge} ${activeCourse}) — leave blank to use cut times:`, current);
+    const p = currentProfile();
+    const key = `${p.gender}_${p.activeAge}_${activeCourse}_${event}`;
+    const current = p.customGoals[key] ? formatTime(p.customGoals[key]) : "";
+    const input = prompt(`Set custom target time for ${p.name} — ${event} (${p.gender} ${p.activeAge} ${activeCourse}):`, current);
     if (input === null) return;
     if (input.trim() === "") {
-      delete customGoals[key];
+      delete p.customGoals[key];
     } else {
       const val = parseTime(input);
-      if (!isNaN(val) && val > 0) customGoals[key] = val;
+      if (!isNaN(val) && val > 0) p.customGoals[key] = val;
     }
-    localStorage.setItem("swim_tracker_goals", JSON.stringify(customGoals));
+    saveState();
+    render();
+  }
+
+  function switchSwimmer(id) {
+    if (!state.profiles[id]) return;
+    state.activeId = id;
+    cutFilter = "ALL";
+    saveState();
+    updateSelectorPills();
+    render();
+  }
+
+  function openSwimmerModal(mode) {
+    swimmerModalMode = mode;
+    const p = currentProfile();
+    document.getElementById("swimmerModalTitle").textContent = mode === "add" ? "Add Swimmer" : "Edit Swimmer";
+    document.getElementById("swimmerNameInput").value = mode === "add" ? "" : p.name;
+    document.getElementById("swimmerGenderInput").value = mode === "add" ? "Girls" : (p.gender || "Girls");
+    document.getElementById("swimmerAgeInput").value = mode === "add" ? "10U" : (p.activeAge || "10U");
+    document.getElementById("swimmerModal").showModal();
+  }
+
+  function saveSwimmerModal() {
+    const name = document.getElementById("swimmerNameInput").value.trim();
+    const gender = document.getElementById("swimmerGenderInput").value;
+    const age = document.getElementById("swimmerAgeInput").value;
+    if (!name) {
+      alert("Please enter a swimmer name.");
+      return;
+    }
+    if (swimmerModalMode === "add") {
+      const id = "swimmer_" + Date.now();
+      state.profiles[id] = makeProfile(name, gender, age);
+      state.activeId = id;
+    } else {
+      const p = currentProfile();
+      p.name = name;
+      p.gender = gender;
+      p.activeAge = age;
+    }
+    cutFilter = "ALL";
+    saveState();
+    document.getElementById("swimmerModal").close();
+    updateSelectorPills();
+    render();
+  }
+
+  function deleteCurrentSwimmer() {
+    const ids = Object.keys(state.profiles);
+    if (ids.length <= 1) {
+      alert("Keep at least one swimmer profile.");
+      return;
+    }
+    const p = currentProfile();
+    if (!confirm(`Remove ${p.name} and all their saved swims?`)) return;
+    delete state.profiles[state.activeId];
+    state.activeId = Object.keys(state.profiles)[0];
+    cutFilter = "ALL";
+    saveState();
+    updateSelectorPills();
     render();
   }
 
   function getSortedEventSwims(event, course) {
-    return swims
+    const p = currentProfile();
+    return p.swims
       .map((s, idx) => ({ ...s, _idx: idx }))
       .filter(s => s.event === event && s.course === course)
       .sort((a, b) => {
@@ -508,8 +678,9 @@
 
   function renderProgressModal() {
     if (!progressEvent) return;
+    const p = currentProfile();
     const entries = getSortedEventSwims(progressEvent, activeCourse);
-    document.getElementById("progressModalTitle").textContent = `${progressEvent} (${activeCourse}) Progress`;
+    document.getElementById("progressModalTitle").textContent = `${p.name} — ${progressEvent} (${activeCourse})`;
 
     const statsEl = document.getElementById("progressStats");
     const chartEl = document.getElementById("progressChartWrap");
@@ -517,7 +688,7 @@
 
     if (!entries.length) {
       statsEl.innerHTML = "";
-      chartEl.innerHTML = `<div style="color:var(--muted); padding:16px; text-align:center;">No ${activeCourse} swims logged for ${progressEvent} yet. Tap <strong>+ Add Time</strong> to log the first one.</div>`;
+      chartEl.innerHTML = `<div style="color:var(--muted); padding:16px; text-align:center;">No ${activeCourse} swims logged for ${progressEvent} yet.</div>`;
       tableEl.innerHTML = "";
       return;
     }
@@ -527,21 +698,11 @@
     const totalDrop = first - best;
 
     statsEl.innerHTML = `
-      <div class="prog-stat-box">
-        <div class="lbl">FIRST LOGGED</div>
-        <div class="val" style="color:var(--text);">${formatTime(first)}</div>
-      </div>
-      <div class="prog-stat-box">
-        <div class="lbl">PERSONAL BEST</div>
-        <div class="val">${formatTime(best)}</div>
-      </div>
-      <div class="prog-stat-box">
-        <div class="lbl">TOTAL DROP</div>
-        <div class="val drop">${totalDrop > 0 ? `-${totalDrop.toFixed(2)}s` : "0.00s"}</div>
-      </div>
+      <div class="prog-stat-box"><div class="lbl">FIRST LOGGED</div><div class="val" style="color:var(--text);">${formatTime(first)}</div></div>
+      <div class="prog-stat-box"><div class="lbl">PERSONAL BEST</div><div class="val">${formatTime(best)}</div></div>
+      <div class="prog-stat-box"><div class="lbl">TOTAL DROP</div><div class="val drop">${totalDrop > 0 ? `-${totalDrop.toFixed(2)}s` : "0.00s"}</div></div>
     `;
 
-    // Build SVG progression chart (faster times higher up)
     const evalInfo = evaluateCut(progressEvent, activeCourse, best);
     const refCut = evalInfo && evalInfo.nextTime ? evalInfo.nextTime : null;
     const allVals = entries.map(e => e.seconds).concat(refCut ? [refCut] : []);
@@ -554,11 +715,8 @@
     const W = 500, H = 190, leftPad = 52, rightPad = 24, topPad = 22, botPad = 28;
     const plotW = W - leftPad - rightPad;
     const plotH = H - topPad - botPad;
-
     const toY = sec => topPad + ((sec - yFast) / (ySlow - yFast)) * plotH;
-    const toX = i => entries.length === 1
-      ? leftPad + plotW / 2
-      : leftPad + (i / (entries.length - 1)) * plotW;
+    const toX = i => entries.length === 1 ? leftPad + plotW / 2 : leftPad + (i / (entries.length - 1)) * plotW;
 
     const points = entries.map((e, i) => ({ x: toX(i), y: toY(e.seconds), e }));
     const polyPoints = points.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
@@ -572,13 +730,13 @@
       `;
     }
 
-    const dotsSvg = points.map((p, i) => {
-      const isPB = p.e.seconds === best;
-      const shortDate = p.e.date ? p.e.date.slice(5) : `#${i + 1}`;
+    const dotsSvg = points.map((pt, i) => {
+      const isPB = pt.e.seconds === best;
+      const shortDate = pt.e.date ? pt.e.date.slice(5) : `#${i + 1}`;
       return `
-        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isPB ? 6 : 4.5}" fill="${isPB ? "#10b981" : "#38bdf8"}" stroke="#0f172a" stroke-width="2" />
-        <text x="${p.x.toFixed(1)}" y="${(p.y - 9).toFixed(1)}" fill="#f8fafc" font-size="10" font-weight="700" text-anchor="middle">${formatTime(p.e.seconds)}</text>
-        <text x="${p.x.toFixed(1)}" y="${H - 8}" fill="#94a3b8" font-size="9.5" text-anchor="middle">${escapeHtml(shortDate)}</text>
+        <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${isPB ? 6 : 4.5}" fill="${isPB ? "#10b981" : "#38bdf8"}" stroke="#0f172a" stroke-width="2" />
+        <text x="${pt.x.toFixed(1)}" y="${(pt.y - 9).toFixed(1)}" fill="#f8fafc" font-size="10" font-weight="700" text-anchor="middle">${formatTime(pt.e.seconds)}</text>
+        <text x="${pt.x.toFixed(1)}" y="${H - 8}" fill="#94a3b8" font-size="9.5" text-anchor="middle">${escapeHtml(shortDate)}</text>
       `;
     }).join("");
 
@@ -607,13 +765,9 @@
     tableEl.innerHTML = withDeltas.map(item => {
       let deltaHtml = `<span style="color:var(--muted); font-size:0.8rem;">Baseline</span>`;
       if (item.diff !== null) {
-        if (item.diff < 0) {
-          deltaHtml = `<span class="delta-good">${item.diff.toFixed(2)}s</span>`;
-        } else if (item.diff > 0) {
-          deltaHtml = `<span class="delta-slow">+${item.diff.toFixed(2)}s</span>`;
-        } else {
-          deltaHtml = `<span style="color:var(--muted); font-size:0.8rem;">0.00s</span>`;
-        }
+        if (item.diff < 0) deltaHtml = `<span class="delta-good">${item.diff.toFixed(2)}s</span>`;
+        else if (item.diff > 0) deltaHtml = `<span class="delta-slow">+${item.diff.toFixed(2)}s</span>`;
+        else deltaHtml = `<span style="color:var(--muted); font-size:0.8rem;">0.00s</span>`;
       }
       return `
         <div class="prog-row">
@@ -632,8 +786,9 @@
   }
 
   function openCutsModal() {
+    const p = currentProfile();
     populateEventDropdowns();
-    document.getElementById("cutsModalTitle").textContent = `${activeAge} ${activeCourse}`;
+    document.getElementById("cutsModalTitle").textContent = `${p.name} • ${p.gender} ${p.activeAge} ${activeCourse}`;
     loadCutInputs();
     document.getElementById("cutsModal").showModal();
   }
@@ -651,16 +806,18 @@
   }
 
   function saveCutInputs() {
+    const p = currentProfile();
     const ev = document.getElementById("editCutEvent").value;
-    if (!savedCuts[activeAge]) savedCuts[activeAge] = {};
+    const cutKey = `${p.gender}_${p.activeAge}`;
+    if (!p.savedCuts[cutKey]) p.savedCuts[cutKey] = {};
     const updated = {};
     TIERS.forEach(t => {
       const raw = document.getElementById(`cutInput_${t}`).value;
       const parsed = parseTime(raw);
       if (!isNaN(parsed) && parsed > 0) updated[t] = parsed;
     });
-    savedCuts[activeAge][ev] = updated;
-    localStorage.setItem("swim_tracker_cuts", JSON.stringify(savedCuts));
+    p.savedCuts[cutKey][ev] = updated;
+    saveState();
     document.getElementById("cutsModal").close();
     render();
   }
@@ -670,15 +827,36 @@
     render();
   }
 
+  function renderNoticeBanner() {
+    const p = currentProfile();
+    const banner = document.getElementById("cutNoticeBanner");
+    if (activeCourse === "SCY" && p.gender === "Boys" && p.activeAge === "10U") {
+      banner.style.display = "flex";
+      banner.innerHTML = `
+        <span><strong>Boys 10U SCY:</strong> Official Boys cuts aren't pre-loaded yet—use <strong>Edit Cuts</strong> or 🎯 custom goals so Girls 10U times aren't assumed.</span>
+        <button class="btn btn-secondary btn-sm" onclick="openCutsModal()">Edit Cuts</button>
+      `;
+    } else if (activeCourse === "SCY" && p.activeAge !== "10U") {
+      banner.style.display = "flex";
+      banner.innerHTML = `
+        <span><strong>${p.gender} ${p.activeAge} SCY:</strong> Enter age-group cuts via <strong>Edit Cuts</strong> or set 🎯 custom goals.</span>
+        <button class="btn btn-secondary btn-sm" onclick="openCutsModal()">Edit Cuts</button>
+      `;
+    } else {
+      banner.style.display = "none";
+    }
+  }
+
   function renderSummary(eventData, totalEvents) {
+    const p = currentProfile();
     const summaryEl = document.getElementById("cutSummary");
     if (activeCourse !== "SCY") {
       summaryEl.innerHTML = `
         <div class="summary-top">
-          <h2>🏅 Cumulative Time Standard Counts (${activeAge} ${activeCourse})</h2>
+          <h2>🏅 ${escapeHtml(p.name)} — Cuts (${p.gender} ${p.activeAge} ${activeCourse})</h2>
           <span style="color:var(--muted); font-size:0.85rem;">Switch to SCY to count cuts</span>
         </div>
-        <div style="color:var(--muted); font-size:0.9rem;">Switch to <strong>SCY</strong> to count B, BB, A, AA, AAA, and AAAA cuts for <strong>${activeAge}</strong>.</div>
+        <div style="color:var(--muted); font-size:0.9rem;">Switch to <strong>SCY</strong> to count B, BB, A, AA, AAA, and AAAA cuts.</div>
       `;
       return;
     }
@@ -690,7 +868,7 @@
 
     summaryEl.innerHTML = `
       <div class="summary-top">
-        <h2>🏅 Cumulative Time Standard Counts (${activeAge} SCY)</h2>
+        <h2>🏅 ${escapeHtml(p.name)} — Cumulative Cuts (${p.gender} ${p.activeAge} SCY)</h2>
         <button class="btn btn-secondary" style="padding:6px 12px; font-size:0.8rem;" onclick="cutFilter='ALL'; render();">
           ${cutFilter === "ALL" ? `Showing All ${totalEvents} Events` : `Filter: ${cutFilter}+ (Show All)`}
         </button>
@@ -708,13 +886,16 @@
   }
 
   function render() {
+    const p = currentProfile();
     populateEventDropdowns();
+    renderNoticeBanner();
+
     const activeEvents = getActiveEvents();
     const grid = document.getElementById("eventsGrid");
     grid.innerHTML = "";
 
     const eventData = activeEvents.map(ev => {
-      const matching = swims.filter(s => s.event === ev && s.course === activeCourse);
+      const matching = p.swims.filter(s => s.event === ev && s.course === activeCourse);
       const pb = matching.length ? Math.min(...matching.map(s => s.seconds)) : null;
       const info = pb ? evaluateCut(ev, activeCourse, pb) : null;
       return { ev, pb, info, count: matching.length };
@@ -728,7 +909,7 @@
     });
 
     if (!visibleEvents.length) {
-      grid.innerHTML = `<div class="event-card" style="grid-column:1/-1; color:var(--muted);">No SCY events at <strong>${cutFilter} or faster</strong> in ${activeAge} yet.</div>`;
+      grid.innerHTML = `<div class="event-card" style="grid-column:1/-1; color:var(--muted);">No SCY events at <strong>${cutFilter} or faster</strong> for ${escapeHtml(p.name)} yet.</div>`;
     }
 
     visibleEvents.forEach(({ ev, pb, info, count }) => {
@@ -769,9 +950,9 @@
     });
 
     const hist = document.getElementById("historyList");
-    hist.innerHTML = swims.length ? "" : `<div style="color:var(--muted); font-size:0.9rem;">No swims logged yet. Tap "+ Log Swim" to start!</div>`;
-    [...swims].reverse().forEach((s, idx) => {
-      const realIdx = swims.length - 1 - idx;
+    hist.innerHTML = p.swims.length ? "" : `<div style="color:var(--muted); font-size:0.9rem;">No swims logged for ${escapeHtml(p.name)} yet.</div>`;
+    [...p.swims].reverse().forEach((s, idx) => {
+      const realIdx = p.swims.length - 1 - idx;
       const row = document.createElement("div");
       row.className = "history-item";
       row.innerHTML = `
@@ -799,6 +980,7 @@
   }
 
   function saveSwim() {
+    const p = currentProfile();
     const event = document.getElementById("logEvent").value;
     const course = document.getElementById("logCourse").value;
     const seconds = parseTime(document.getElementById("logTime").value);
@@ -810,8 +992,8 @@
       return;
     }
 
-    swims.push({ event, course, seconds, meet, date });
-    localStorage.setItem("swim_tracker_swims", JSON.stringify(swims));
+    p.swims.push({ event, course, seconds, meet, date });
+    saveState();
     activeCourse = course;
     updateSelectorPills();
     document.getElementById("logModal").close();
@@ -819,9 +1001,10 @@
   }
 
   function deleteSwim(idx) {
+    const p = currentProfile();
     if (!confirm("Delete this swim entry?")) return;
-    swims.splice(idx, 1);
-    localStorage.setItem("swim_tracker_swims", JSON.stringify(swims));
+    p.swims.splice(idx, 1);
+    saveState();
     render();
   }
 
@@ -846,7 +1029,7 @@
   }
 
   function getBackupPayload() {
-    return JSON.stringify({ swims, customGoals, savedCuts, activeAge }, null, 2);
+    return JSON.stringify({ version: 2, activeId: state.activeId, profiles: state.profiles }, null, 2);
   }
 
   function openPasteBackupModal() {
@@ -860,31 +1043,35 @@
     ta.select();
     ta.setSelectionRange(0, ta.value.length);
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(ta.value).then(() => {
-        alert("Backup code copied to clipboard!");
-      }).catch(() => {
+      navigator.clipboard.writeText(ta.value).then(() => alert("Backup code copied!")).catch(() => {
         document.execCommand("copy");
-        alert("Backup code selected/copied!");
+        alert("Backup code copied!");
       });
     } else {
       document.execCommand("copy");
-      alert("Backup code selected/copied!");
+      alert("Backup code copied!");
     }
   }
 
   function applyBackupObject(data) {
-    if (!data || typeof data !== "object") {
-      throw new Error("Invalid backup object");
+    if (!data || typeof data !== "object") throw new Error("Invalid backup");
+    if (data.profiles && typeof data.profiles === "object" && Object.keys(data.profiles).length) {
+      state = {
+        activeId: data.activeId && data.profiles[data.activeId] ? data.activeId : Object.keys(data.profiles)[0],
+        profiles: data.profiles
+      };
+    } else if (Array.isArray(data.swims)) {
+      // Legacy v1 single-swimmer backup import
+      const p = currentProfile();
+      p.swims = data.swims;
+      if (data.customGoals && typeof data.customGoals === "object") p.customGoals = data.customGoals;
+      if (data.savedCuts && typeof data.savedCuts === "object") p.savedCuts = data.savedCuts;
+      if (data.activeAge && AGE_GROUPS.includes(data.activeAge)) p.activeAge = data.activeAge;
+    } else {
+      throw new Error("Unrecognized backup format");
     }
-    if (Array.isArray(data.swims)) swims = data.swims;
-    if (data.customGoals && typeof data.customGoals === "object") customGoals = data.customGoals;
-    if (data.savedCuts && typeof data.savedCuts === "object") savedCuts = data.savedCuts;
-    if (data.activeAge && AGE_GROUPS.includes(data.activeAge)) activeAge = data.activeAge;
-
-    localStorage.setItem("swim_tracker_swims", JSON.stringify(swims));
-    localStorage.setItem("swim_tracker_goals", JSON.stringify(customGoals));
-    localStorage.setItem("swim_tracker_cuts", JSON.stringify(savedCuts));
-    localStorage.setItem("swim_tracker_age", activeAge);
+    cutFilter = "ALL";
+    saveState();
     updateSelectorPills();
     render();
   }
@@ -896,12 +1083,11 @@
       return;
     }
     try {
-      const parsed = JSON.parse(raw);
-      applyBackupObject(parsed);
+      applyBackupObject(JSON.parse(raw));
       document.getElementById("pasteBackupModal").close();
       alert("Backup loaded!");
     } catch {
-      alert("Could not read that backup code. Make sure you copied the full text.");
+      alert("Could not read that backup code. Make sure you pasted the full JSON.");
     }
   }
 
@@ -909,7 +1095,7 @@
     const blob = new Blob([getBackupPayload()], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "swim-tracker-backup.json";
+    a.download = "swim-tracker-multi-backup.json";
     a.click();
   }
 
@@ -923,11 +1109,10 @@
       const reader = new FileReader();
       reader.onload = ev => {
         try {
-          const data = JSON.parse(ev.target.result);
-          applyBackupObject(data);
+          applyBackupObject(JSON.parse(ev.target.result));
           alert("Backup file imported!");
         } catch {
-          alert("Invalid backup file. Try opening it and using Paste / Code instead.");
+          alert("Invalid backup file. Try Paste / Code instead.");
         }
       };
       reader.readAsText(file);
@@ -936,19 +1121,40 @@
   }
 
   function updateSelectorPills() {
+    const p = currentProfile();
+    const sel = document.getElementById("swimmerSelect");
+    sel.innerHTML = Object.entries(state.profiles).map(([id, prof]) =>
+      `<option value="${id}" ${id === state.activeId ? "selected" : ""}>${escapeHtml(prof.name)} (${prof.gender || "Girls"}, ${prof.activeAge || "10U"})</option>`
+    ).join("");
+
+    document.querySelectorAll("#genderSelector .pill").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.gender === (p.gender || "Girls"));
+    });
     document.querySelectorAll("#ageSelector .pill").forEach(btn => {
-      btn.classList.toggle("active", btn.dataset.age === activeAge);
+      btn.classList.toggle("active", btn.dataset.age === p.activeAge);
     });
     document.querySelectorAll("#courseSelector .pill").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.course === activeCourse);
     });
   }
 
+  document.querySelectorAll("#genderSelector .pill").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const p = currentProfile();
+      p.gender = btn.dataset.gender;
+      cutFilter = "ALL";
+      saveState();
+      updateSelectorPills();
+      render();
+    });
+  });
+
   document.querySelectorAll("#ageSelector .pill").forEach(btn => {
     btn.addEventListener("click", () => {
-      activeAge = btn.dataset.age;
+      const p = currentProfile();
+      p.activeAge = btn.dataset.age;
       cutFilter = "ALL";
-      localStorage.setItem("swim_tracker_age", activeAge);
+      saveState();
       updateSelectorPills();
       render();
     });
